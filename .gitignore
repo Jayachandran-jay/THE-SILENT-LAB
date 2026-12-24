@@ -1,0 +1,5 @@
+3dmodels/hero/Textures.zip
+*.blend1
+*.tmp
+*.fbm/
+__pycache__/
