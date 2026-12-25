@@ -1,0 +1,5 @@
+.env*
+.vercel/
+.netlify/
+node_modules/
+.vercel

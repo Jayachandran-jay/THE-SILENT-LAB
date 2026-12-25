@@ -3,3 +3,26 @@
 *.tmp
 *.fbm/
 __pycache__/
+
+# Unity caches, builds and workstation settings
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Obj/
+/Build/
+/Builds/
+/MemoryCaptures/
+/Recordings/
+.vs/
+.idea/
+*.csproj
+*.sln
+*.user
+*.apk
+*.aab
+.env*
+node_modules/
+.vercel/
+.netlify/
+/AaranyaAccess.zip

@@ -1,0 +1,8 @@
+.env*
+netlify/
+netlify.toml
+preview.mjs
+test.mjs
+README.md
+.vercel/
+node_modules/
