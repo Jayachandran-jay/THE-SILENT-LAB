@@ -106,7 +106,21 @@ public sealed partial class Courtyard
         PlayerPrefs.SetInt("Aaranya.RestartOnce",restart?1:0);
         PlayerPrefs.Save();
         Time.timeScale=1;AudioListener.pause=false;
-        SceneManager.LoadScene(gameObject.scene.buildIndex);
+        int index=gameObject.scene.buildIndex;
+        if(index>=0){
+            SceneManager.LoadScene(index);
+            return;
+        }
+        string path=string.IsNullOrEmpty(gameObject.scene.path)?"Assets/Scenes/Aaranya.unity":gameObject.scene.path;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.delayCall+=()=>{
+            if(UnityEditor.EditorApplication.isPlaying)
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(path,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+        };
+#else
+        SceneManager.LoadScene(path);
+#endif
     }
     void ChapterTick(){
         CheckLocation();
