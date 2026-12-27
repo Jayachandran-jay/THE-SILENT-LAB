@@ -467,10 +467,11 @@ public sealed partial class Courtyard : MonoBehaviour
             Time.time-pickupTime<2?"Maintenance hammer collected":
             CanCollect()?"E    Take maintenance hammer":
             powered&&ByStop()?"E    Press generator stop button":
-            !hatchBroken&&Time.time<hatchNotice?"H-02    /    Basement access confirmed    /    Sealed":
+            !hatchBroken&&Time.time<hatchNotice?(signal.ReadyForHatch?"H-02    /    Basement access confirmed    /    Sealed":"H-02    /    Verify R23 beacon on SEC-01 first"):
             Time.time<powerNotice?"Power restored    /    Main office reader online":
             Time.time<grantUntil?"ACCESS GRANTED     /     Main office":
             Cursor.lockState!=CursorLockMode.Locked?"Click to resume":
+            FacingHatch()&&hasHammer&&!signal.ReadyForHatch?"H-02    /    Verify R23 beacon on SEC-01 first":
             FacingHatch()&&hasHammer&&player.transform.position.z>HatchCentre.z-1.06f?"Step back off the lid to swing":
             FacingHatch()?(hasHammer?"E    Break padlock with hammer":"E    Try opening hatch"):
             !powered&&AtDesk()?"R    Read maintenance record     /     Computer offline":

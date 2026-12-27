@@ -74,7 +74,7 @@ public sealed partial class Courtyard
         if(kit)kit.ClearStroke();
     }
     void TypeCharacter(char c){
-        if(!Application.isFocused||activeShell==null||c<32||c>126||activeShell.entry.Length>=48)return;
+        if(!Application.isFocused||activeShell==null||c<32||c>126||activeShell.entry.Length>=60)return;
         if(Time.frameCount==consoleFrame)return;
         activeShell.scroll=0;
         activeShell.entry+=c;
@@ -93,9 +93,9 @@ public sealed partial class Courtyard
         if(k.enterKey.wasPressedThisFrame||k.numpadEnterKey.wasPressedThisFrame){
             kit.Stroke('\r');
             if(activeShell.entry.Trim()=="exit"&&activeShell.report?.Remote!=true){activeShell.entry="";EndConsole();return;}
-            bool solved=signal.Complete,located=signal.Located,linked=signal.Linked;
+            bool solved=signal.Complete,located=signal.Located,linked=signal.Linked,confirmed=signal.BeaconConfirmed;
             activeShell.Submit();
-            if((!solved&&signal.Complete)||(!located&&signal.Located)||(!linked&&signal.Linked))gear.PlayOneShot(lockTone,.23f);
+            if((!solved&&signal.Complete)||(!located&&signal.Located)||(!linked&&signal.Linked)||(!confirmed&&signal.BeaconConfirmed))gear.PlayOneShot(lockTone,.23f);
         }
     }
     int consoleFrame;

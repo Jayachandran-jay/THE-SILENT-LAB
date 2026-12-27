@@ -342,6 +342,7 @@ public sealed partial class Courtyard
     int hatchClicks;
     float hatchTorch;
     void TryHatch(){
+        if(hasHammer&&!signal.ReadyForHatch){hatchNotice=Time.time+4.5f;gear.PlayOneShot(lockTone,.28f);return;}
         if(hasHammer&&player.transform.position.z>HatchCentre.z-1.06f)return;
         if(tryingHatch||lapView>0||deskView>0)return;
         tryingHatch=true;
