@@ -114,6 +114,74 @@ public sealed partial class Courtyard
         }
     }
 
+    // Keep crop generation independent of the random layout in the compound.
+    void FarmBelt(){
+        var saved=UnityEngine.Random.state;
+        UnityEngine.Random.InitState(731);
+        var bund=Make("Packed field banks","A47448",.13f,"concrete_floor_02");
+        var meadow=Make("Pasture","859546",.1f,"plastered_wall_02");
+        var ditch=Make("Irrigation water","526F67",.91f);
+        var rice=new[]{Make("Paddy shoots","759637"),Make("Rice canopy","9BAD43"),
+            Make("Ripening rice","C2AE53"),Make("Wild grass","607D35")};
+        foreach(var s in rice)s.mat.SetFloat("_Cull",0);
+
+        void Plot(float x,float z,float width,float depth,int variety,bool near){
+            // A narrow watercourse runs between the raised earthen bunds.
+            Block(ditch,x,-.094f,z,width-.06f,.08f,depth-.06f);
+            Block(variety==3?meadow:bund,x,-.063f,z,width-1.35f,.1f,depth-1.35f);
+            foreach(int side in new[]{-1,1}){
+                Block(bund,x+side*(width*.5f-.78f),.035f,z,.32f,.2f,depth-1.24f);
+                Block(bund,x,.034f,z+side*(depth*.5f-.78f),width-1.85f,.2f,.32f);
+            }
+            bool across=variety==1;
+            V along=across?V.right:V.forward, cross=across?V.forward:V.right;
+            float span=(across?depth:width)-2,length=(across?width:depth)-2;
+            int count=CeilToInt(span/(near?.48f:.74f));
+            float spacing=span/count;
+            int segments=CeilToInt(length/(near?.72f:1.6f));
+            for(int i=0;i<count;i++){
+                V start=new V(x,0,z)+cross*((i+.5f)*spacing-span*.5f)-along*length*.5f;
+                float height=variety==3?.14f:Rand(.29f,.44f);
+                V edge=cross*spacing*(variety==3?.5f:.41f);
+                V last=start,top=start+V.up*height;
+                for(int j=1;j<=segments;j++){
+                    V p=start+along*(length*j/segments);
+                    V crown=p+V.up*(height*Rand(.76f,1.13f))+cross*Rand(-.07f,.07f);
+                    var leaf=rice[Rand(0,1)<.18f?0:variety];
+                    leaf.Quad(last-edge,top,crown,p-edge);
+                    leaf.Quad(top,last+edge,p+edge,crown);
+                    if(near){
+                        for(int k=0;k<3;k++){
+                            V root=V.Lerp(top,crown,Rand(0,1))-V.up*.093f;
+                            Leaf(root,new V(Rand(-.14f,.14f),Rand(.17f,.37f),Rand(-.15f,.15f)),.043f,leaf);
+                        }
+                    }
+                    last=p;top=crown;
+                }
+            }
+        }
+        foreach(int side in new[]{-1,1}){
+            // Leave the service bay, office wings and roadside trees clear.
+            for(int col=0;col<3;col++)
+                for(int row=0;row<4;row++)
+                    Plot(side*(32+20*col),8+20*row,20,20,(row+col+(side>0?1:0))%4,col<2&&row<2);
+            for(int i=0;i<8;i++)
+                Palm(new V(side*(i%2==0?42:62)+Rand(-.3f,.3f),-.12f,3+i*8+Rand(-2,2)),Rand(7,13));
+            // Grass on the narrow roadside strip between the pavement and fields.
+            Block(meadow,side*52,-.075f,-2.95f,60,.072f,1.86f);
+            for(int i=0;i<1750;i++){
+                V root=new(side*Rand(22,73),-.045f,Rand(-3.85f,-2.04f));
+                float h=.15f+.51f*PerlinNoise(root.x*.34f,root.z);
+                for(int j=0;j<4;j++)
+                    Leaf(root,new V(Rand(-.18f,.18f),Rand(.12f,h),Rand(-.16f,.16f)),.022f,rice[j==2?1:3]);
+            }
+        }
+        for(int i=-1;i<=1;i++){
+            Plot(i*14,62,14,24,i+1,false);
+            Plot(i*20,-52,20,18,2-i,false);
+        }
+        UnityEngine.Random.state=saved;
+    }
     void Palm(V p,float height){
         V bend=new(Rand(-1.4f,1.4f),0,Rand(-1,1));
         V Trunk(float t)=>p+V.up*(height*t)+bend*t*t;

@@ -22,7 +22,7 @@ public sealed partial class Courtyard
 public sealed partial class FieldKit
 {
     readonly Transform[,] laptopKeys=new Transform[6,16];
-    public Transform[,] workstationKeys;
+    [System.NonSerialized] public Transform[,] workstationKeys;
     Q baseRotation;
     Transform pressed;
     float homeHeight;

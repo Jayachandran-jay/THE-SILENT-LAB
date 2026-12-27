@@ -11,7 +11,7 @@ public sealed partial class Courtyard
     static Vector2Int GrassCell(Vector3 p)=>new(FloorToInt(p.x*2),FloorToInt(p.z*2));
     void RegisterGrass(Vector3 p)=>grassCells.Add(GrassCell(p));
     AudioClip switchClick,lockTone,hinge,latch;
-    float strideLeft=.38f;
+
     int stepIndex;
     bool wasInspecting;
 
@@ -74,13 +74,11 @@ public sealed partial class Courtyard
         Vector3 velocity=player.velocity;velocity.y=0;
         float speed=velocity.magnitude;
         if(!player.isGrounded||speed<.15f)return;
-        strideLeft-=speed*Time.deltaTime;
-        if(strideLeft>0)return;
-        strideLeft+=Lerp(1.07f,1.53f,InverseLerp(2.7f,5,speed));
+        if(kit.ContactSide==0 || movementFrame!=Time.frameCount)return;
         Vector3 pos=player.transform.position;
         bool porch=pos.z>19 || (pos.z>15.7f && Abs(pos.x)<4.5f);
         bool running=speed>3;
-        float foot=stepIndex%2==0?-1:1;
+        float foot=kit.ContactSide;
         bool grass=!porch && grassCells.Contains(GrassCell(pos+player.transform.right*(foot*.13f)));
         boots.pitch=(porch?1.09f:grass?.94f:1f)+Rand(-.025f,.025f);
         boots.panStereo=foot*.095f;

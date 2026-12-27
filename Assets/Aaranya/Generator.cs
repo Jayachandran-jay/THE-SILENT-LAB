@@ -25,6 +25,30 @@ public sealed partial class Courtyard
         V toward=StopPoint-cam.transform.position;
         return toward.z>0&&toward.magnitude<2.1f&&V.Dot(cam.transform.forward,toward.normalized)>.8f;
     }
+    bool pressingStop;
+    float stopElapsed;
+    void AnimateStop(){
+        // Reach, depress the spring-loaded switch, then withdraw from the latched cap.
+        stopElapsed+=Time.deltaTime;
+        float t=stopElapsed;
+        float lean=SmoothStep(0,1,InverseLerp(0,.32f,t))*(1-SmoothStep(0,1,InverseLerp(.77f,1.12f,t)));
+        float reach=SmoothStep(0,1,InverseLerp(.08f,.46f,t))*(1-SmoothStep(0,1,InverseLerp(.69f,1.04f,t)));
+        float travel=SmoothStep(0,1,InverseLerp(.46f,.60f,t));
+        stopCap.localPosition=StopPoint+V.forward*(.045f*travel);
+        if(powered && t>=.60f)StopDiesel();
+
+        V eye=StopPoint+new V(-.22f,.31f,-.55f);
+        cam.transform.position=V.Lerp(player.transform.TransformPoint(V.up*1.64f),eye,lean);
+        cam.transform.rotation=Quaternion.Slerp(player.transform.rotation*Quaternion.Euler(pitch,0,0),
+            Quaternion.LookRotation(StopPoint+V.up*.075f-eye),lean);
+        cam.fieldOfView=Lerp(walkingFov,58,lean);
+        kit.SetReaderBadgeHidden(t<1.04f);
+        // Cylinder height is twice its local Y scale, with the front facing -Z.
+        V contact=stopCap.position-stopCap.up*stopCap.localScale.y;
+        if(V.Dot(stopCap.up,V.forward)<0)contact=stopCap.position+stopCap.up*stopCap.localScale.y;
+        kit.TouchReader(reach,contact,stopping:true);
+        if(t>=1.12f)pressingStop=false;
+    }
     void StopDiesel(){
         powered=false;
         powerNotice=0;

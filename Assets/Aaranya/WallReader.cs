@@ -149,16 +149,16 @@ public sealed partial class FieldKit
         if(readerStrap)readerStrap.forceRenderingOff=hidden;
         if(readerCard)readerCard.forceRenderingOff=hidden;
     }
-    public void TouchReader(float blend,V tip,bool pulling=false){
+    public void TouchReader(float blend,V tip,bool pulling=false,bool stopping=false){
         if(!deck)return;
         V oldPosition=body.position;
         Q oldRotation=body.rotation;
-        body.position=V.Lerp(oldPosition,pulling?new V(tip.x-.205f,.02f,13.79f):new V(1.94f,.72f,17.97f),blend);
+        body.position=V.Lerp(oldPosition,stopping?new V(tip.x-.24f,0,13.97f):pulling?new V(tip.x-.205f,.02f,13.79f):new V(1.94f,.72f,17.97f),blend);
         body.rotation=Q.Slerp(oldRotation,baseRotation,blend);
         // Follow low targets with a small shoulder lean.
         var spine=bones["spine_01"];
         V grip=bones["hand_l"].position;
-        spine.rotation=Q.AngleAxis(8f*blend*InverseLerp(2.17f,1.86f,tip.y+(pulling?.72f:0)),V.right)*spine.rotation;
+        spine.rotation=Q.AngleAxis(stopping?11f*blend:8f*blend*InverseLerp(2.17f,1.86f,tip.y+(pulling?.72f:0)),V.right)*spine.rotation;
         // Keep the carried laptop rigidly aligned to the left hand during the lean.
         Q turn=body.rotation*Q.Inverse(oldRotation);
         deck.position=body.position+turn*(deck.position-oldPosition)+bones["hand_l"].position-grip;
@@ -166,8 +166,8 @@ public sealed partial class FieldKit
         Transform hand=bones["hand_r"];
         V axis=bones["middle_01_r"].position-hand.position;
         V across=bones["index_01_r"].position-bones["pinky_01_r"].position;
-        V point=pulling?new V(-.3f,.12f,.95f).normalized:new V(-.35f,.51f,.79f).normalized;
-        Q turnPalm=Q.LookRotation(point,pulling?V.down:V.forward)*Q.Inverse(Q.LookRotation(axis,V.Cross(axis,across)));
+        V point=stopping?new V(-.17f,-.14f,.97f).normalized:pulling?new V(-.3f,.12f,.95f).normalized:new V(-.35f,.51f,.79f).normalized;
+        Q turnPalm=Q.LookRotation(point,stopping?V.up:pulling?V.down:V.forward)*Q.Inverse(Q.LookRotation(axis,V.Cross(axis,across)));
         Q palm=Q.Slerp(hand.rotation,turnPalm*hand.rotation,blend);
         V wrist=tip-turnPalm*(bones["index_01_r"].position-hand.position)-point*.079f;
         if(pulling){

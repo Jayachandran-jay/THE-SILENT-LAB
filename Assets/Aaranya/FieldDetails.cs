@@ -4,6 +4,90 @@ using static UnityEngine.Mathf;
 
 public sealed partial class Courtyard
 {
+    void NurseryHall(){
+        var clay=Make("Broken terracotta","B56239",.14f,"plastered_wall_02");
+        var mud=Make("Wet red earth","69402B",.52f,"concrete_floor_02");
+        var silt=Make("Saturated silt","402B21",.77f,"concrete_floor_02");
+        var husk=Make("Paddy husks","C7A15A");
+        var shoots=Make("Nursery seedlings","84994A");
+        foreach(var m in new[]{clay,husk,shoots})m.mat.SetFloat("_Cull",0);
+        // Uneven edges, with a low mound at the source and a thin wet perimeter.
+        void Spill(Surface mat,float x,float z,float w,float d,float y,float rise){
+            V centre=new(x,y,z);
+            V Edge(float a)=>centre+new V(w*Cos(a),0,d*Sin(a))*Rand(.76f,1.14f);
+            V first=Edge(0),prev=first,peak=centre+V.up*rise;
+            for(int i=1;i<=18;i++){
+                V next=i==18?first:Edge(i*PI/9);
+                mat.Quad(peak,next,prev,peak);
+                prev=next;
+            }
+        }
+        void Seedlings(V p,bool dry){
+            for(int i=0;i<7;i++){
+                float a=i*2.4f+p.z;
+                float r=dry?.115f:.069f;
+                Leaf(p,new V(Cos(a)*r,dry?Rand(.04f,.15f):Rand(.16f,.32f),Sin(a)*r),
+                    .012f,dry?husk:shoots);
+            }
+        }
+        // A rusting two-tier rice nursery trolley, with one fractured side rail.
+        const float cx=1.53f,cz=29.45f;
+        Barrier(new(cx,1.18f,cz),new(.68f,.92f,1.52f));
+        foreach(int a in new[]{-1,1})foreach(int b in new[]{-1,1}){
+            float x=cx+.29f*a,z=cz+.69f*b;
+            Block(black,x,.79f,z,.072f,.14f,.132f);
+            Block(rust,x,1.225f,z,.036f,.79f,.036f);
+        }
+        foreach(float y in new[]{.925f,1.48f}){
+            Block(steel,cx,y,cz,.66f,.045f,1.48f);
+            Block(mud,cx,y+.05f,cz,.59f,.065f,1.39f);
+            foreach(int side in new[]{-1,1}){
+                Block(trim,cx,y+.075f,cz+side*.71f,.66f,.15f,.035f);
+                if(side<0&&y>1){
+                    Block(trim,1.22f,y+.07f,cz+.28f,.037f,.14f,.86f);
+                    Branch(new(1.22f,y+.13f,cz-.15f),new(1.12f,y-.06f,cz-.62f),.025f,rust);
+                }else Block(trim,cx+side*.31f,y+.07f,cz,.035f,.14f,1.4f);
+            }
+            for(int i=0;i<4;i++)for(int j=0;j<10;j++)
+                if(Rand(0,1)>.18f)Seedlings(new(cx+(i-1.5f)*.136f,y+.08f,cz+(j-4.5f)*.137f),y<1||j<3);
+        }
+        // Disconnected drip line and a muddy leak below the joint.
+        Branch(new(1.84f,2.16f,28.4f),new(1.84f,2.16f,30.65f),.034f,steel);
+        for(int i=0;i<5;i++){
+            float z=28.64f+.43f*i;
+            Block(rust,1.84f,2.16f,z,.09f,.085f,.065f);
+            Branch(new(1.84f,2.16f,z),new(1.57f,i==0?1.99f:1.78f,z+.05f),.014f,black);
+        }
+        foreach(var p in new[]{new Vector2(1.28f,28.45f),new Vector2(-1.44f,30.3f),new Vector2(1.46f,35.7f)}){
+            float side=Mathf.Sign(p.x);
+            Spill(mud,p.x-side*.26f,p.y,.78f,.61f,.724f,.012f);
+            Spill(silt,p.x-side*.34f,p.y-.13f,.44f,.31f,.732f,.01f);
+            Spill(mud,p.x,p.y,.36f,.34f,.737f,.112f);
+            for(int i=0;i<65;i++){
+                float x=p.x-side*Rand(.26f,1.14f),z=p.y+Rand(-.67f,.57f);
+                float r=Rand(.007f,.036f);
+                Spill(i%3==0?silt:mud,x,z,r,r*1.4f,.723f+Rand(0,.002f),r*.5f);
+                if(i%3==0)Leaf(new(x,.748f,z),new(.024f,.004f,.036f),.008f,husk);
+            }
+            // A jagged pot rim, fragments and uprooted rice clumps.
+            V Ring(int j,float radius,float height)=>new(p.x+radius*Cos(j*PI/9),height,p.y+radius*Sin(j*PI/9));
+            for(int j=0;j<18;j++){
+                float h=j%7<3?.827f:1.016f;
+                clay.Quad(Ring(j,.12f,.73f),Ring(j,.195f,h),Ring(j+1,.195f,h),Ring(j+1,.12f,.73f));
+                if(h>1)Branch(Ring(j,.195f,h),Ring(j+1,.195f,h),.018f,clay);
+                V q=new(p.x-side*Rand(.24f,.76f),.75f,p.y+Rand(-.5f,.5f));
+                if(j%4==0)Seedlings(q,true);
+                else clay.Quad(q,q+new V(.05f,.018f,.01f),q+new V(.088f,.002f,Rand(-.09f,.1f)),q);
+            }
+            Seedlings(new(p.x,.84f,p.y),false);
+        }
+        // A dragged wheel leaves intermittent parallel streaks towards Security.
+        for(int i=0;i<44;i++){
+            float z=28.32f+i*.18f,x=.65f-.59f*Sin(i*.083f);
+            foreach(float offset in new[]{-.28f,.28f})
+                if(Rand(0,1)>.29f)Spill(mud,x+offset,z,Rand(.018f,.044f),Rand(.06f,.14f),.723f,.002f);
+        }
+    }
     void FieldDetails(){
         var inox=Make("Brushed stainless","A9ABA6",.65f);
         inox.mat.SetFloat("_Metallic",.72f);

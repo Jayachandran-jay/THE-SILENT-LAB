@@ -5,6 +5,7 @@ using static UnityEngine.Mathf;
 using V = UnityEngine.Vector3;
 using R = UnityEngine.Random;
 
+[Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
 public sealed partial class Courtyard : MonoBehaviour
 {
     // Batch static geometry by surface. Collisions use independent simple volumes.
@@ -79,6 +80,7 @@ public sealed partial class Courtyard : MonoBehaviour
         V center=new(x,y,z),u=V.right*width*.5f,v=V.up*height*.5f;
         face.Quad(center-u-v,center-u+v,center+u+v,center+u-v);
         face.uv=new(){Vector2.zero,Vector2.up,Vector2.one,Vector2.right};
+        if(asset=="DieselStop")return; // Adhesive label, no bolts across the letters.
         foreach(int side in new[]{-1,1})
             foreach(int end in new[]{-1,1})
                 Block(steel,x+side*(width*.5f-.048f),y+end*(height*.5f-.048f),z-.005f,.022f,.022f,.016f);
@@ -240,7 +242,11 @@ public sealed partial class Courtyard : MonoBehaviour
     CharacterController player;
     Camera cam;
     Light torch;
-    float yaw,pitch=-9,step,started;
+    const float LampDuration=1.1f,LampClick=.55f;
+    float lampTime=LampDuration;
+    bool SwitchingLamp=>lampTime<LampDuration;
+    float yaw,pitch=-9,step,started,moveSpeed;
+    int movementFrame=-1;
     bool panel,near;
     Texture2D clouds;
     void CloudCover()
@@ -280,7 +286,7 @@ public sealed partial class Courtyard : MonoBehaviour
         foliage=new[]{Make("Moss","273524"),Make("Laurel","40502D"),Make("Fern","54603A"),Make("Dry","736039")};
         foreach(var s in foliage)s.mat.SetFloat("_Cull",0);
         rust.mat.SetFloat("_Cull",0);
-        Office(); Grounds(); Roadside(); Weathering(); SettledDust(); FloatingDust(); ParkCoupe(); BuildInterior(); PlaceSheet(); BuildGenerator(); WeatherBay();
+        Office(); Grounds(); Roadside(); Weathering(); SettledDust(); FloatingDust(); ParkCoupe(); BuildInterior(); PlaceSheet(); BuildGenerator(); WeatherBay(); FarmBelt(); NurseryHall();
         foreach(var s in surfaces)s.Bake(transform);
         R.state=state;
         RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;
@@ -306,9 +312,9 @@ public sealed partial class Courtyard : MonoBehaviour
         player.height=1.8f;player.radius=.31f;player.center=V.up*.9f;player.stepOffset=.32f;player.skinWidth=.035f;
         player.transform.position=new(0,.06f,0);
         cam.transform.SetParent(player.transform,false);cam.transform.localPosition=V.up*1.64f;
-        torch=Lamp(V.zero,C("FFF3D9"),38,22);
-        torch.transform.SetParent(cam.transform,false);torch.transform.localPosition=new(.12f,-.14f,.1f);
-        torch.type=LightType.Spot;torch.spotAngle=48;torch.innerSpotAngle=21;torch.shadows=LightShadows.Soft;
+        torch=Lamp(V.zero,C("FFF3D9"),68,29);
+        torch.transform.SetParent(cam.transform,false);torch.transform.localPosition=new(0,.075f,.14f);
+        torch.type=LightType.Spot;torch.spotAngle=46;torch.innerSpotAngle=24;torch.shadowNearPlane=.32f;torch.shadows=LightShadows.Soft;
         kit=player.gameObject.AddComponent<FieldKit>();
         kit.workstationKeys=deskKeys;
 #if UNITY_EDITOR
@@ -316,6 +322,7 @@ public sealed partial class Courtyard : MonoBehaviour
 #endif
         if(investigator) kit.Setup(investigator,shirt,pants,shoes);
         else Debug.LogWarning("Aaranya: Arjun_K_Final.fbx could not be loaded. Check the character import.",this);
+        kit.FitHeadlamp();
         StartAudio();
         PrepareTracks();
         torch.enabled=false;started=Time.time;Capture(true);
@@ -344,7 +351,7 @@ public sealed partial class Courtyard : MonoBehaviour
             cam.transform.localRotation=Quaternion.Euler(pitch,0,0);
             return;
         }
-        if(tryingHatch)return;
+        if(tryingHatch||pressingStop)return;
         if(operating){LeverInput(k,mouse);return;}
         if(leverView>0)return;
         if(activeShell!=null){ConsoleKeys(k);return;}
@@ -355,27 +362,30 @@ public sealed partial class Courtyard : MonoBehaviour
         }
         if(readBlend>0)return;
         if(k.escapeKey.wasPressedThisFrame){if(kit.inspect)kit.inspect=false;else PauseChapter(true);return;}
-        if(powered&&ByStop()&&k.eKey.wasPressedThisFrame){StopDiesel();return;}
-        if(ByLever()&&k.eKey.wasPressedThisFrame){operating=true;kit.inspect=false;Capture(false);return;}
-        if(powered&&near&&!unlocked&&k.eKey.wasPressedThisFrame){OpenPad();return;}
         if(Cursor.lockState!=CursorLockMode.Locked){
             if(mouse.leftButton.wasPressedThisFrame)Capture(true);
             return;
         }
-        if(k.eKey.wasPressedThisFrame&&CanCollect()){
-            hasHammer=true;hammer.gameObject.SetActive(false);pickupTime=Time.time;
-            gear.PlayOneShot(latch,.32f);return;
+        if(!SwitchingLamp && k.fKey.wasPressedThisFrame && deskView==0 && lapView==0 && readerZoom==0)
+            lampTime=0;
+        if(!SwitchingLamp){
+            if(powered&&ByStop()&&k.eKey.wasPressedThisFrame){pressingStop=true;stopElapsed=0;return;}
+            if(ByLever()&&k.eKey.wasPressedThisFrame){operating=true;kit.inspect=false;Capture(false);return;}
+            if(powered&&near&&!unlocked&&k.eKey.wasPressedThisFrame){OpenPad();return;}
+            if(k.eKey.wasPressedThisFrame&&CanCollect()){
+                hasHammer=true;hammer.gameObject.SetActive(false);pickupTime=Time.time;
+                gear.PlayOneShot(latch,.32f);return;
+            }
+            if(k.eKey.wasPressedThisFrame&&FacingHatch()){TryHatch();return;}
+            if(!kit.inspect&&AtDesk()&&k.rKey.wasPressedThisFrame){ReadSheet(true);return;}
+            if(powered&&!kit.inspect&&AtDesk()&&k.eKey.wasPressedThisFrame){BeginConsole(k,true);return;}
+            if(kit.inspect&&(k.tKey.wasPressedThisFrame||k.eKey.wasPressedThisFrame)){BeginConsole(k,false);return;}
+            if(k.lKey.wasPressedThisFrame){
+                if(!kit.inspect&&!returnView)previousPitch=pitch;
+                kit.inspect=!kit.inspect;
+                returnView=true;
+            }
         }
-        if(k.eKey.wasPressedThisFrame&&FacingHatch()){TryHatch();return;}
-        if(!kit.inspect&&AtDesk()&&k.rKey.wasPressedThisFrame){ReadSheet(true);return;}
-        if(powered&&!kit.inspect&&AtDesk()&&k.eKey.wasPressedThisFrame){BeginConsole(k,true);return;}
-        if(kit.inspect&&(k.tKey.wasPressedThisFrame||k.eKey.wasPressedThisFrame)){BeginConsole(k,false);return;}
-        if(k.lKey.wasPressedThisFrame){
-            if(!kit.inspect&&!returnView)previousPitch=pitch;
-            kit.inspect=!kit.inspect;
-            returnView=true;
-        }
-        if(k.fKey.wasPressedThisFrame){torch.enabled=!torch.enabled;gear.PlayOneShot(switchClick,.38f);}
         var delta=mouse.delta.ReadValue();
         yaw+=delta.x*.095f;
         if(kit.inspect)pitch=MoveTowards(pitch,13,Time.deltaTime*130);
@@ -389,11 +399,16 @@ public sealed partial class Courtyard : MonoBehaviour
         player.transform.rotation=Quaternion.Euler(0,yaw,0);
         cam.transform.localRotation=Quaternion.Euler(pitch,0,0);
         V dir=new((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),0,(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
-        player.SimpleMove(player.transform.TransformDirection(dir.normalized)*(k.leftShiftKey.isPressed?5:2.65f));
-        step+=player.velocity.magnitude*Time.deltaTime*3.4f;
+        if(movementFrame!=Time.frameCount-1)moveSpeed=0;
+        movementFrame=Time.frameCount;
+        float targetSpeed=k.leftShiftKey.isPressed&&!kit.inspect?5f:2.65f;
+        moveSpeed=dir.sqrMagnitude==0?0:MoveTowards(moveSpeed,targetSpeed,Time.deltaTime*18f);
+        player.SimpleMove(player.transform.TransformDirection(dir.normalized)*moveSpeed);
+        step=kit.AdvanceGait();
+        cam.transform.localRotation*=Quaternion.Euler(0,0,-.72f*Sin(step)*kit.Sprint);
         // Lean over the chest when looking down, keeping the feet in view.
         float lean=SmoothStep(0,1,InverseLerp(25,88,pitch));
-        cam.transform.localPosition=new V(0,1.64f+.018f*Sin(step)-.035f*lean,.085f*lean);
+        cam.transform.localPosition=new V(0,1.64f-.035f*lean,.085f*lean)+kit.HeadMotion(step);
         near=V.Distance(cam.transform.position,new(2,2.1f,18.6f))<2.2f && player.transform.position.z<19;
     }
     void LateUpdate(){
@@ -401,13 +416,24 @@ public sealed partial class Courtyard : MonoBehaviour
         if(opening){kit.Pose(pitch,false,false,false);return;}
         kit.Pose(pitch,panel,near,unlocked);
         UpdateDisplays();
+        if(movementFrame==Time.frameCount && lapView==0 && deskView==0)cam.fieldOfView+=4f*kit.Sprint;
         UpdateReader();
         UpdateLever();
+        if(pressingStop)AnimateStop();
         LeanOverSheet();
         MovementAudio();
         FadeTracks();
         UpdateInterior();
         ClimateTick();
+        if(SwitchingLamp){
+            float previous=lampTime;
+            lampTime=Min(LampDuration,lampTime+Time.deltaTime);
+            if(previous<LampClick && lampTime>=LampClick){
+                torch.enabled=!torch.enabled;
+                gear.PlayOneShot(switchClick,.38f);
+            }
+        }
+        kit.HeadlampPose(torch,cam.transform,lampTime/LampDuration);
     }
     void OnGUI()
     {
@@ -428,7 +454,7 @@ public sealed partial class Courtyard : MonoBehaviour
 #endif
             return;
         }
-        if(tryingHatch)return;
+        if(tryingHatch||pressingStop)return;
         if(activeShell!=null||deskView>0||lapView>0)return;
         if(panel||readerZoom>0||reading||readBlend>0)return;
         float w=Screen.width,h=Screen.height;
@@ -455,7 +481,7 @@ public sealed partial class Courtyard : MonoBehaviour
             ByLever()?"E    Grip generator lever":
             near&&!powered?"Access reader offline    /    Restore power":
             near&&!unlocked?"E    Open keypad":
-            Time.time-started<9&&!powered?"Restore power    /    Search the grounds    /    F   Flashlight":"";
+            Time.time-started<9&&!powered?"Restore power    /    Search the grounds    /    F   Headlamp":"";
         if(msg=="")return;
         float width=Min(w,740),height=52;
         Rect bounds=new((w-width)/2,h-82,width,height);
@@ -464,6 +490,7 @@ public sealed partial class Courtyard : MonoBehaviour
         GUI.Label(bounds,msg,new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=16,wordWrap=true});
     }
     void OnDestroy(){
+        ReleaseMenu();
         foreach(var s in surfaces){Destroy(s.baked);Destroy(s.mat);}
         ReleaseFeeds();
         Destroy(readerShape);Destroy(readerMask);

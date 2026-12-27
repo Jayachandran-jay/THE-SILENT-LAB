@@ -143,6 +143,73 @@ public sealed partial class Courtyard
         if(age>4.6f)message+="\n \nIDENTITY: IRONCULT-03";
         return message;
     }
+    Texture2D chapterArt,menuIdle,menuActive,menuWordmark;
+    Font menuRegular,menuBold,menuCode;
+    AudioSource uiSpeaker;
+    AudioClip uiTick,uiClick;
+    string hoverItem;
+    bool menuSound;
+    void PrepareMenu(){
+        menuRegular=Resources.Load<Font>("DejaVuSansCondensed");
+        menuBold=Resources.Load<Font>("DejaVuSansCondensed-Bold");
+        menuCode=Resources.Load<Font>("DejaVuSansMono");
+        menuWordmark=Resources.Load<Texture2D>("AaranyaWordmark");
+        // Read the original PNG beside the opening movie on desktop.
+        string path=System.IO.Path.Combine(Application.streamingAssetsPath,"ChapterBackdrop.png");
+        try{
+            byte[] png=System.IO.File.ReadAllBytes(path);
+            chapterArt=new Texture2D(2,2,TextureFormat.RGB24,false){
+                name="Aaranya menu backdrop",wrapMode=TextureWrapMode.Clamp
+            };
+            if(!ImageConversion.LoadImage(chapterArt,png,true))
+                throw new System.IO.InvalidDataException("PNG decode failed");
+        }catch(System.Exception ex){
+            if(chapterArt)Destroy(chapterArt);
+            chapterArt=null;
+            Debug.LogError($"Cannot display menu background at {path}. {ex.Message}");
+        }
+        menuSound=PlayerPrefs.GetInt("Aaranya.MenuSound",1)!=0;
+        uiSpeaker=gameObject.AddComponent<AudioSource>();
+        uiSpeaker.playOnAwake=false;
+        uiSpeaker.ignoreListenerPause=true;
+        uiSpeaker.spatialBlend=0;
+        uiTick=MenuEffect(false);
+        uiClick=MenuEffect(true);
+        menuIdle=ButtonArt(false);
+        menuActive=ButtonArt(true);
+    }
+    static AudioClip MenuEffect(bool press){
+        const int rate=44100;
+        float[] data=new float[press?6100:2400];
+        var noise=new System.Random(351);
+        for(int i=0;i<data.Length;i++){
+            float t=i/(float)rate;
+            float tap=(float)noise.NextDouble()-.5f;
+            data[i]=Min(1,t*2600)*(tap*Exp(-380*t)+.32f*Sin(2*PI*t*(press?560:1290))*Exp(-94*t));
+            if(press)data[i]+=.38f*Sin(2*PI*t*(194-400*t))*Exp(-45*t);
+        }
+        var clip=AudioClip.Create(press?"Relay click":"Selector tick",data.Length,1,rate,false);
+        clip.SetData(data,0);
+        return clip;
+    }
+    static Texture2D ButtonArt(bool active){
+        var t=new Texture2D(700,104,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+        var pixels=new Color32[700*104];
+        Color a=active?C("56FFF5"):C("102931"),b=active?C("16AFB5"):C("041016");
+        Color border=active?C("BCFFFF"):C("39717A");
+        for(int y=0;y<104;y++)for(int x=0;x<700;x++){
+            float dx=x-y*.22f,edge=Min(Min(dx,676-dx),Min(y,103-y));
+            if(edge<0)continue;
+            var color=edge<2?border:Color.Lerp(a,b,x/700f);
+            if(dx<8)color=active?Color.white:C("59C6C8");
+            color.a=active?1:.92f;
+            pixels[y*700+x]=color;
+        }
+        t.SetPixels32(pixels);t.Apply(false,true);return t;
+    }
+    void ReleaseMenu(){
+        Destroy(chapterArt);Destroy(menuIdle);Destroy(menuActive);Destroy(uiTick);Destroy(uiClick);
+    }
     void DrawChapter(){
         var old=GUI.matrix;
         float scale=Min(Screen.width/1280f,Screen.height/720f);
@@ -156,26 +223,41 @@ public sealed partial class Courtyard
             return c;
         }
         Fill(new Rect(0,0,Screen.width,Screen.height),ending||credits?new Color(0,0,0,fade):new Color(.014f,.045f,.055f,fade));
+        if(!ending&&!credits&&chapterArt){
+            GUI.color=Color.white;
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),chapterArt,ScaleMode.ScaleAndCrop,false);
+            Fill(new Rect(0,0,Screen.width,Screen.height),new Color(0,.02f,.035f,.22f));
+        }
         GUI.matrix=Matrix4x4.TRS(new V((Screen.width-1280*scale)/2,(Screen.height-720*scale)/2,0),Quaternion.identity,V.one*scale);
         Color mint=C("93E7C4"),muted=C("96AEAC");
         void TextAt(string value,float x,float y,int size,Color color,bool center=false){
-            var style=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=size>50?FontStyle.Bold:FontStyle.Normal,
+            var style=new GUIStyle(GUI.skin.label){fontSize=size,font=size>=19?menuBold:menuRegular,fontStyle=FontStyle.Normal,
                 alignment=center?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft};
             style.normal.textColor=color;
             GUI.Label(new Rect(x,y,center?1280:1170-x,size*1.6f),value,style);
         }
+        string underCursor=null;
         bool Choice(string label,float y,bool primary=false){
-            float left=credits?441:102;
-            var r=new Rect(left,y,397,52);
+            float left=credits?465:424;
+            var r=new Rect(left,y,350,52);
             bool hover=r.Contains(Event.current.mousePosition);
-            Fill(r,hover?Color.white:primary?mint:C("193337"));
-            TextAt(label,left+24,y+9,21,hover||primary?C("0E2628"):Color.white);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            if(hover)underCursor=label;
+            bool active=hover || primary && hoverItem==null;
+            if(hover)r.x+=5;
+            bool held=hover && Mouse.current!=null && Mouse.current.leftButton.isPressed;
+            GUI.color=held?new Color(.68f,.84f,.89f):Color.white;
+            GUI.DrawTexture(r,active?menuActive:menuIdle);
+            GUI.color=Color.white;
+            TextAt(active?">":"·",r.x+23,y+9,20,active?C("06151B"):mint);
+            TextAt(label,r.x+50,y+10,19,active?C("06151B"):Color.white);
+            if(!GUI.Button(new Rect(left,y,350,52),GUIContent.none,GUIStyle.none))return false;
+            if(menuSound)uiSpeaker.PlayOneShot(uiClick,.65f);
+            return true;
         }
         if(ending||credits){
             if(fade>=1){
-                TextAt("ENQUIRY",0,202,83,Reveal(Color.white,14.5f),true);
-                TextAt("CHAPTER 01  —  THE FIRST SIGNAL",0,350,24,Reveal(mint,16f),true);
+                TextAt("AARANYA-THE UNKNOWN",0,202,72,Reveal(Color.white,14.5f),true);
+                TextAt("CH-1",0,350,24,Reveal(mint,16f),true);
                 TextAt("To be continued...",0,417,20,Reveal(muted,17.8f),true);
                 if(credits){
                     if(Choice("Continue exploring",536,true)){credits=false;AudioListener.pause=false;Capture(true);}
@@ -183,18 +265,42 @@ public sealed partial class Courtyard
                 }
             }
         }else{
-            Fill(new Rect(104,86,60,4),mint);
-            TextAt("AARANYA     /     TAMIL NADU",100,104,17,mint);
-            TextAt(paused?"PAUSED":"ENQUIRY",95,135,77,Color.white);
-            TextAt(choosingPoint?"01    LOAD CHECKPOINT":"01    THE FIRST SIGNAL",102,260,22,muted);
-            Fill(new Rect(620,96,1,528),C("315056"));
-            TextAt("FIELD MANUAL     /     03",700,148,18,mint);
-            string[] keys={"W A S D       Move","SHIFT          Run","E                 Interact","R                 Read a document","L                 Open or stow laptop","T                 Use laptop terminal","F                 Flashlight","ESC             Leave interaction or pause"};
-            for(int i=0;i<keys.Length;i++)TextAt(keys[i],700,210+i*43,19,Color.white);
+            Color accent=C("FF5159");
+            void Caption(string value,float x,float y,float width,int size,Color color,bool bold=false){
+                var style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleLeft,fontSize=size,
+                    font=size<=14?menuCode:bold?menuBold:menuRegular,fontStyle=FontStyle.Normal};
+                style.normal.textColor=color;
+                GUI.Label(new Rect(x,y,width,size*1.5f),value,style);
+            }
+            Fill(new Rect(410,58,806,149),new Color(.008f,.033f,.045f,.46f));
+            Fill(new Rect(424,75,4,104),accent);
+            if(menuWordmark)
+                GUI.DrawTexture(new Rect(450,71,459,72),menuWordmark,ScaleMode.ScaleToFit);
+            else Caption("AARANYA",444,46,480,82,Color.white,true);
+            Caption("T H E    U N K N O W N",451,151,470,21,accent,true);
+            Caption("CH-1    /    TAMIL NADU",946,90,300,16,mint,true);
+            Caption("IRONCULT-03    /    FIELD UNIT",946,119,320,14,muted);
+            Caption("Investigate the Aaranya blackout.",946,150,324,16,Color.white);
+            Fill(new Rect(424,207,792,1),C("31616B"));
+            Fill(new Rect(410,230,384,395),new Color(.008f,.033f,.045f,.62f));
+            string section=choosingPoint?"CHECKPOINTS":confirmReset?"CONFIRM RESTART":paused?"PAUSED":"MAIN MENU";
+            Caption(section,426,241,380,28,Color.white,true);
+            Fill(new Rect(426,291,50,3),accent);
+            Fill(new Rect(812,241,404,383),new Color(.012f,.052f,.069f,.85f));
+            Fill(new Rect(812,241,404,2),mint);
+            Caption("FIELD MANUAL",837,255,255,19,mint,true);
+            string[] keys={"W A S D","SHIFT","E","R","L","T","F","ESC"};
+            string[] actions={"Move","Run","Interact / collect","Read document","Open or stow laptop","Use terminal","Headlamp","Leave interaction / pause"};
+            for(int i=0;i<keys.Length;i++){
+                float yy=302+38*i;
+                Fill(new Rect(838,yy,80,27),C("18333B"));
+                Caption(keys[i],848,yy+2,77,14,Color.white,true);
+                Caption(actions[i],936,yy,274,17,Color.white);
+            }
             if(choosingPoint){
                 if(selectedPoint>=0){
-                    TextAt("Load "+locations[selectedPoint]+"?",102,314,23,Color.white);
-                    TextAt("This replaces Continue. Other checkpoints stay.",102,361,17,muted);
+                    TextAt("Load "+locations[selectedPoint]+"?",426,314,20,Color.white);
+                    TextAt("This replaces Continue. Other checkpoints stay.",426,361,15,muted);
                     if(Choice("Load checkpoint",410,true))LoadPoint();
                     if(Choice("Cancel",474))selectedPoint=-1;
                 }else{
@@ -202,12 +308,12 @@ public sealed partial class Courtyard
                         float y=312+i*60;
                         if(PlayerPrefs.HasKey(Slot(i))){
                             if(Choice("0"+(i+1)+"     "+locations[i],y))selectedPoint=i;
-                        }else TextAt("0"+(i+1)+"     "+locations[i]+"   /   Undiscovered",118,y+10,17,muted);
+                        }else TextAt("0"+(i+1)+"     "+locations[i]+"   /   Undiscovered",442,y+10,16,muted);
                     }
                     if(Choice("Back",552))choosingPoint=false;
                 }
             }else if(confirmReset){
-                TextAt("Erase Continue and all checkpoints?",102,321,22,Color.white);
+                TextAt("Erase Continue and all checkpoints?",426,321,19,Color.white);
                 if(Choice("Restart chapter",390,true)){
                     if(paused)ReloadChapter(true);
                     else {ClearChapter();title=false;confirmReset=false;}
@@ -234,7 +340,25 @@ public sealed partial class Courtyard
 #endif
                 }
             }
-            TextAt("LOCAL SAVE    /    Automatic checkpoints",102,635,16,muted);
+            Fill(new Rect(410,645,806,53),new Color(.008f,.033f,.045f,.82f));
+            Fill(new Rect(424,645,792,1),C("31616B"));
+            Caption("LOCAL SAVE    /    Automatic checkpoints",426,659,450,15,Color.white);
+            var soundRect=new Rect(999,654,217,36);
+            bool overSound=soundRect.Contains(Event.current.mousePosition);
+            if(overSound)underCursor="sound";
+            Fill(soundRect,overSound?mint:C("102931"));
+            Caption(menuSound?"MENU SOUND     ON":"MENU SOUND     OFF",1021,660,188,15,overSound?Color.black:mint,true);
+            if(GUI.Button(soundRect,GUIContent.none,GUIStyle.none)){
+                menuSound=!menuSound;
+                PlayerPrefs.SetInt("Aaranya.MenuSound",menuSound?1:0);
+                PlayerPrefs.Save();
+                if(menuSound)uiSpeaker.PlayOneShot(uiClick,.65f);
+                else uiSpeaker.Stop();
+            }
+        }
+        if(Event.current.type==EventType.Repaint && hoverItem!=underCursor){
+            hoverItem=underCursor;
+            if(menuSound && hoverItem!=null)uiSpeaker.PlayOneShot(uiTick,.30f);
         }
         GUI.matrix=old;
     }
